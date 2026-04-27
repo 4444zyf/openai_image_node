@@ -1,11 +1,11 @@
 # OpenAI Image Node for ComfyUI
 
-A standalone ComfyUI custom node that generates and edits images using OpenAI's image models. Credentials are read from environment variables — never stored in workflow JSON files.
+A standalone ComfyUI custom node that generates and edits images using OpenAI's image models. Credentials are read from a local `.env` file — never stored in workflow JSON files.
 
 ## Features
 
 - Supports 5 OpenAI image models: DALL·E 2/3, GPT Image 1/1.5/2
-- Environment variable credential storage — safe to share workflows
+- `.env` file credential storage — safe to share workflows
 - Custom model names for third-party compatible endpoints
 - Image editing and inpainting via image + mask inputs
 - No extra dependencies beyond ComfyUI's built-in packages
@@ -39,34 +39,29 @@ Restart ComfyUI after installation.
 
 ## Setting Up Credentials
 
-Set your API key or auth token as an environment variable **before** starting ComfyUI:
+1. Copy the example env file and fill in your credentials:
 
 ```bash
-# For OpenAI API key
-export OPENAI_API_KEY="sk-..."
-
-# Or for a third-party proxy auth token
-export MY_PROXY_TOKEN="your-token-here"
-
-python main.py
+cp custom_nodes/openai_image_node/.env.example custom_nodes/openai_image_node/.env
 ```
 
-In the node, enter the environment variable name (e.g. `OPENAI_API_KEY`) in the `api_credential_env` field and select the `credential_type`.
+2. Edit `.env` and set your API key or auth token:
 
-### Windows (PowerShell)
+```ini
+# For OpenAI API key:
+OPENAI_API_KEY=sk-...
 
-```powershell
-$env:OPENAI_API_KEY = "sk-..."
-python main.py
+# Or for a third-party proxy auth token:
+MY_AUTH_TOKEN=your-token-here
 ```
 
-### Permanent Setup
+3. Start ComfyUI as usual. The node will automatically load `.env` from its directory.
 
-Add the export line to your shell profile (`~/.bashrc`, `~/.zshrc`, etc.) or use a `.env` file loaded by your startup script.
+The `.env` file is gitignored — never commit it. In the node, enter the variable name (e.g. `OPENAI_API_KEY`) in the `api_credential_env` field and select the `credential_type`.
 
 ## Usage
 
-1. Set your environment variable and start ComfyUI.
+1. Configure credentials in `.env` (see "Setting Up Credentials" above).
 2. Add the **OpenAI Image (Configurable)** node to your workflow.
 3. Set your **API endpoint** (default: `https://api.openai.com/v1`).
 4. Enter the environment variable name in `api_credential_env` (e.g. `OPENAI_API_KEY`).

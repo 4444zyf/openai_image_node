@@ -26,6 +26,27 @@ ALL_SIZES = [
 ]
 
 
+def _load_dotenv():
+    """Load .env file from the node's directory into os.environ."""
+    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if not os.path.exists(env_path):
+        return
+    with open(env_path, "r") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip())
+
+
+def _load_dotenv_once():
+    """Ensure .env is loaded only once per process."""
+    if not hasattr(_load_dotenv_once, "_loaded"):
+        _load_dotenv()
+        _load_dotenv_once._loaded = True
+
+
 class OpenAIImageNode(ComfyNodeABC):
     """Generates or edits images via the OpenAI Images API with configurable endpoint and auth."""
 
@@ -120,6 +141,7 @@ class OpenAIImageNode(ComfyNodeABC):
         image: torch.Tensor | None = None,
         mask: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor]:
+        _load_dotenv_once()
         if not prompt.strip():
             raise ValueError("Prompt cannot be empty")
 

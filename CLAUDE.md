@@ -43,7 +43,7 @@ Exports `NODE_CLASS_MAPPINGS` and `NODE_DISPLAY_NAME_MAPPINGS` for ComfyUI auto-
 
 ### Credential Resolution
 
-The node reads the credential from `os.environ[api_credential_env]`. The `credential_type` dropdown determines whether it's used as `api_key` (Bearer token) or `auth_token`.
+The node loads credentials from a `.env` file in its own directory on first use. `_load_dotenv_once()` parses key=value pairs (skipping comments and blank lines) and populates `os.environ`. The node then reads the credential from `os.environ[api_credential_env]`. The `credential_type` dropdown determines whether it's used as `api_key` (Bearer token) or `auth_token`.
 
 ### API Client
 
