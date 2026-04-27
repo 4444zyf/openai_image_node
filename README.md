@@ -1,11 +1,11 @@
 # OpenAI Image Node for ComfyUI
 
-A standalone ComfyUI custom node that generates and edits images using OpenAI's image models. API keys and auth tokens are stored server-side — never embedded in workflow JSON files.
+A standalone ComfyUI custom node that generates and edits images using OpenAI's image models. Credentials are read from environment variables — never stored in workflow JSON files.
 
 ## Features
 
 - Supports 5 OpenAI image models: DALL·E 2/3, GPT Image 1/1.5/2
-- Server-side credential storage (API keys & auth tokens) — safe to share workflows
+- Environment variable credential storage — safe to share workflows
 - Custom model names for third-party compatible endpoints
 - Image editing and inpainting via image + mask inputs
 - No extra dependencies beyond ComfyUI's built-in packages
@@ -31,62 +31,48 @@ cd /path/to/ComfyUI/custom_nodes
 git clone https://github.com/4444zyf/openai_image_node.git
 ```
 
-### Method 2: ComfyUI Manager
-
-Search for "openai_image_node" in the ComfyUI Manager and install.
-
-### Method 3: Manual Download
+### Method 2: Manual Download
 
 Download or copy the `openai_image_node` folder into your `ComfyUI/custom_nodes/` directory.
 
 Restart ComfyUI after installation.
 
-## Credential Management
+## Setting Up Credentials
 
-Credentials are stored in ComfyUI's `user/comfy.settings.json` — a server-side file that is **never** included when you share or export workflow JSON files.
+Set your API key or auth token as an environment variable **before** starting ComfyUI:
 
-### Storing an API Key
+```bash
+# For OpenAI API key
+export OPENAI_API_KEY="sk-..."
 
-```python
-from custom_nodes.openai_image_node import add_stored_key
+# Or for a third-party proxy auth token
+export MY_PROXY_TOKEN="your-token-here"
 
-add_stored_key("personal", "sk-...")
+python main.py
 ```
 
-### Storing an Auth Token
+In the node, enter the environment variable name (e.g. `OPENAI_API_KEY`) in the `api_credential_env` field and select the `credential_type`.
 
-```python
-from custom_nodes.openai_image_node import add_stored_token
+### Windows (PowerShell)
 
-add_stored_token("my_proxy", "your-auth-token-here")
+```powershell
+$env:OPENAI_API_KEY = "sk-..."
+python main.py
 ```
 
-### Listing Stored Credentials
+### Permanent Setup
 
-```python
-from custom_nodes.openai_image_node import get_available_key_names, get_available_token_names
-
-print("Keys:", get_available_key_names())
-print("Tokens:", get_available_token_names())
-```
-
-### Deleting a Credential
-
-```python
-from custom_nodes.openai_image_node import delete_stored_key, delete_stored_token
-
-delete_stored_key("personal")
-delete_stored_token("my_proxy")
-```
+Add the export line to your shell profile (`~/.bashrc`, `~/.zshrc`, etc.) or use a `.env` file loaded by your startup script.
 
 ## Usage
 
-1. Store your API key or auth token using one of the methods above.
+1. Set your environment variable and start ComfyUI.
 2. Add the **OpenAI Image (Configurable)** node to your workflow.
 3. Set your **API endpoint** (default: `https://api.openai.com/v1`).
-4. Enter the credential name and select the type (`api_key` or `auth_token`).
-5. Choose a model, or use `custom_model` for third-party endpoints.
-6. Write your prompt and queue.
+4. Enter the environment variable name in `api_credential_env` (e.g. `OPENAI_API_KEY`).
+5. Select the `credential_type` (`api_key` or `auth_token`).
+6. Choose a model, or use `custom_model` for third-party endpoints.
+7. Write your prompt and queue.
 
 ### Image Editing / Inpainting
 
@@ -102,7 +88,7 @@ Change `api_endpoint` to point to any OpenAI-compatible API proxy. Use `custom_m
 
 ```
 openai_image_node/
-├── __init__.py      # Entry point: exports NODE_CLASS_MAPPINGS and credential helpers
+├── __init__.py      # Entry point: exports NODE_CLASS_MAPPINGS
 ├── nodes.py         # Node definition: OpenAIImageNode
 ├── api_client.py    # HTTP client: API calls, response parsing, payload building
 ├── requirements.txt # Dependency declaration (none extra)

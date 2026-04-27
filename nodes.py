@@ -1,11 +1,9 @@
 import torch
 import numpy as np
+import os
 from PIL import Image
 from io import BytesIO
-import os
-import json
 from comfy.comfy_types import IO, ComfyNodeABC, InputTypeDict
-import folder_paths
 from .api_client import (
     call_openai_images,
     response_to_tensors,
@@ -27,118 +25,6 @@ ALL_SIZES = [
     "2048x2048", "2048x1152", "1152x2048", "3840x2160", "2160x3840",
 ]
 
-SETTINGS_FILE = "comfy.settings.json"
-KEY_SETTING_NAME = "openai_image_node.api_keys"
-TOKEN_SETTING_NAME = "openai_image_node.auth_tokens"
-
-
-def _get_user_settings_path() -> str | None:
-    """Get the path to comfy.settings.json in the user directory."""
-    user_dir = folder_paths.get_user_directory()
-    if not user_dir:
-        return None
-    return os.path.join(user_dir, SETTINGS_FILE)
-
-
-def _load_settings() -> dict:
-    """Load ComfyUI user settings."""
-    settings_path = _get_user_settings_path()
-    if not settings_path or not os.path.isfile(settings_path):
-        return {}
-    try:
-        with open(settings_path) as f:
-            return json.load(f)
-    except (json.JSONDecodeError, OSError):
-        return {}
-
-
-def _save_settings(settings: dict) -> None:
-    """Save ComfyUI user settings."""
-    settings_path = _get_user_settings_path()
-    if not settings_path:
-        raise RuntimeError("User directory not configured")
-    os.makedirs(os.path.dirname(settings_path), exist_ok=True)
-    with open(settings_path, "w") as f:
-        json.dump(settings, f, indent=4)
-    try:
-        os.chmod(settings_path, 0o600)
-    except OSError:
-        pass
-
-
-def _get_stored(setting_name: str) -> dict[str, str]:
-    """Get stored credentials from user settings."""
-    settings = _load_settings()
-    creds = settings.get(setting_name, {})
-    if not isinstance(creds, dict):
-        return {}
-    return creds
-
-
-def _store_credential(setting_name: str, name: str, value: str) -> None:
-    """Store a credential in user settings."""
-    settings = _load_settings()
-    creds = settings.get(setting_name, {})
-    if not isinstance(creds, dict):
-        creds = {}
-    creds[name] = value
-    settings[setting_name] = creds
-    _save_settings(settings)
-
-
-def _delete_credential(setting_name: str, name: str) -> None:
-    """Remove a stored credential by name."""
-    settings = _load_settings()
-    creds = settings.get(setting_name, {})
-    if isinstance(creds, dict) and name in creds:
-        del creds[name]
-        settings[setting_name] = creds
-        _save_settings(settings)
-
-
-# --- API Key helpers ---
-
-def get_stored_keys() -> dict[str, str]:
-    """Get stored API keys from user settings."""
-    return _get_stored(KEY_SETTING_NAME)
-
-
-def add_stored_key(name: str, value: str) -> None:
-    """Store an API key. Use this to add a key without exposing it in workflow JSON."""
-    _store_credential(KEY_SETTING_NAME, name, value)
-
-
-def delete_stored_key(name: str) -> None:
-    """Remove a stored API key by name."""
-    _delete_credential(KEY_SETTING_NAME, name)
-
-
-# --- Auth Token helpers ---
-
-def get_stored_tokens() -> dict[str, str]:
-    """Get stored auth tokens from user settings."""
-    return _get_stored(TOKEN_SETTING_NAME)
-
-
-def add_stored_token(name: str, value: str) -> None:
-    """Store an auth token. Use this to add a token without exposing it in workflow JSON."""
-    _store_credential(TOKEN_SETTING_NAME, name, value)
-
-
-def delete_stored_token(name: str) -> None:
-    """Remove a stored auth token by name."""
-    _delete_credential(TOKEN_SETTING_NAME, name)
-
-
-def get_available_key_names() -> list[str]:
-    """Get list of stored API key display names."""
-    return list(get_stored_keys().keys())
-
-
-def get_available_token_names() -> list[str]:
-    """Get list of stored auth token display names."""
-    return list(get_stored_tokens().keys())
-
 
 class OpenAIImageNode(ComfyNodeABC):
     """Generates or edits images via the OpenAI Images API with configurable endpoint and auth."""
@@ -152,14 +38,14 @@ class OpenAIImageNode(ComfyNodeABC):
                     "placeholder": "https://api.openai.com/v1",
                     "tooltip": "OpenAI API base URL. Change this for proxy/compatible services.",
                 }),
-                "credential_name": ("STRING", {
+                "api_credential_env": ("STRING", {
                     "default": "",
-                    "placeholder": "my_api_key",
-                    "tooltip": "Name of the stored API key or auth token. Use add_stored_key() or add_stored_token() to store credentials server-side.",
+                    "placeholder": "OPENAI_API_KEY",
+                    "tooltip": "Name of the environment variable containing your API key or auth token. Set it before starting ComfyUI (e.g. export OPENAI_API_KEY='sk-...').",
                 }),
                 "credential_type": (["api_key", "auth_token"], {
                     "default": "api_key",
-                    "tooltip": "Type of stored credential: api_key or auth_token.",
+                    "tooltip": "Type of the credential stored in the environment variable.",
                 }),
                 "model": (SUPPORTED_MODELS, {
                     "default": "gpt-image-2",
@@ -216,12 +102,12 @@ class OpenAIImageNode(ComfyNodeABC):
     RETURN_NAMES = ("images",)
     FUNCTION = "generate"
     CATEGORY = "OpenAI"
-    DESCRIPTION = "Generate or edit images using OpenAI's image models. API keys and auth tokens are stored server-side, never in workflow JSON."
+    DESCRIPTION = "Generate or edit images using OpenAI's image models. Credentials are read from environment variables, never stored in workflow JSON."
 
     async def generate(
         self,
         api_endpoint: str,
-        credential_name: str,
+        api_credential_env: str,
         credential_type: str,
         model: str,
         prompt: str,
@@ -237,27 +123,31 @@ class OpenAIImageNode(ComfyNodeABC):
         if not prompt.strip():
             raise ValueError("Prompt cannot be empty")
 
-        if not credential_name.strip():
+        if not api_credential_env.strip():
             raise ValueError(
-                "credential_name is required. Store a key or token first:\n"
-                "  from custom_nodes.openai_image_node import add_stored_key, add_stored_token\n"
-                "  add_stored_key('my_key', 'sk-...')    # for API keys\n"
-                "  add_stored_token('my_token', '...')   # for auth tokens"
+                "api_credential_env is required. Set an environment variable before starting ComfyUI:\n"
+                "  export OPENAI_API_KEY='sk-...'\n"
+                "Then enter 'OPENAI_API_KEY' in this field."
+            )
+
+        # Resolve credential from environment variable
+        credential_value = os.environ.get(api_credential_env, "").strip()
+        if not credential_value:
+            raise ValueError(
+                f"Environment variable '{api_credential_env}' is not set or is empty. "
+                f"Set it before starting ComfyUI."
             )
 
         # Resolve actual model name: custom_model overrides preset
         actual_model = custom_model.strip() if custom_model.strip() else model
 
-        # Resolve credential
+        # Assign based on credential type
         if credential_type == "api_key":
-            api_key = get_stored_keys().get(credential_name)
+            api_key = credential_value
             auth_token = ""
         else:
             api_key = ""
-            auth_token = get_stored_tokens().get(credential_name)
-
-        if not api_key and not auth_token:
-            raise ValueError(f"Stored {credential_type} '{credential_name}' not found in user settings")
+            auth_token = credential_value
 
         if size == "auto":
             if actual_model == "dall-e-2":

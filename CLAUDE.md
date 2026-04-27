@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A ComfyUI custom node that calls OpenAI's image generation/editing APIs with configurable endpoint and server-side credential storage. No extra dependencies beyond ComfyUI's built-in packages (aiohttp, torch, numpy, Pillow).
+A ComfyUI custom node that calls OpenAI's image generation/editing APIs with configurable endpoint and environment variable credential storage. No extra dependencies beyond ComfyUI's built-in packages (aiohttp, torch, numpy, Pillow).
 
 ## Development Commands
 
@@ -25,7 +25,7 @@ python3 -c "from openai_image_node import *"
 ## Architecture
 
 ### Entry Point: `__init__.py`
-Exports `NODE_CLASS_MAPPINGS` and `NODE_DISPLAY_NAME_MAPPINGS` for ComfyUI auto-discovery, plus credential helper functions.
+Exports `NODE_CLASS_MAPPINGS` and `NODE_DISPLAY_NAME_MAPPINGS` for ComfyUI auto-discovery.
 
 ### Core Files
 
@@ -37,17 +37,13 @@ Exports `NODE_CLASS_MAPPINGS` and `NODE_DISPLAY_NAME_MAPPINGS` for ComfyUI auto-
 ### Key Design Decisions
 
 - **Async execution**: The `generate` method is `async def` to work with ComfyUI's async event loop
-- **Server-side credentials**: Stored in ComfyUI's `user/comfy.settings.json` via `folder_paths.get_user_directory()`, never in workflow JSON
+- **Environment variable credentials**: Credentials are read from `os.environ` at runtime, never stored in files or workflow JSON
 - **No extra dependencies**: Uses only ComfyUI's built-in aiohttp, torch, numpy, Pillow
 - **Custom model names**: `custom_model` input overrides the preset `model` dropdown for third-party endpoints
 
-### Credential Storage
+### Credential Resolution
 
-Two separate settings keys in `comfy.settings.json`:
-- `openai_image_node.api_keys` — OpenAI API keys (sk-...)
-- `openai_image_node.auth_tokens` — Bearer auth tokens
-
-Written with `os.chmod(0o600)` for file-level security.
+The node reads the credential from `os.environ[api_credential_env]`. The `credential_type` dropdown determines whether it's used as `api_key` (Bearer token) or `auth_token`.
 
 ### API Client
 
